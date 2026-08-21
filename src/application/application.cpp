@@ -203,10 +203,14 @@ void Application::InitTrain() {
 void Application::Train() {
   Log::Info("Started training...");
   boosting_->Train(config_.io_config.snapshot_freq, config_.io_config.output_model);
-  boosting_->SaveModelToFile(-1, config_.io_config.output_model.c_str());
+  if (!boosting_->SaveModelToFile(-1, config_.io_config.output_model.c_str())) {
+    Log::Fatal("Cannot save model to %s", config_.io_config.output_model.c_str());
+  }
   // convert model to if-else statement code
   if (config_.convert_model_language == std::string("cpp")) {
-    boosting_->SaveModelToIfElse(-1, config_.io_config.convert_model.c_str());
+    if (!boosting_->SaveModelToIfElse(-1, config_.io_config.convert_model.c_str())) {
+      Log::Fatal("Cannot save converted model to %s", config_.io_config.convert_model.c_str());
+    }
   }
   Log::Info("Finished training");
 }
@@ -237,7 +241,9 @@ void Application::Predict() {
     boosting_->Init(&config_.boosting_config, train_data_.get(), objective_fun_.get(),
                     Common::ConstPtrInVectorWrapper<Metric>(train_metric_));
     boosting_->RefitTree(pred_leaf);
-    boosting_->SaveModelToFile(-1, config_.io_config.output_model.c_str());
+    if (!boosting_->SaveModelToFile(-1, config_.io_config.output_model.c_str())) {
+      Log::Fatal("Cannot save model to %s", config_.io_config.output_model.c_str());
+    }
     Log::Info("Finished RefitTree");
   } else {
     // create predictor
@@ -260,7 +266,9 @@ void Application::InitPredict() {
 void Application::ConvertModel() {
   boosting_.reset(
     Boosting::CreateBoosting(config_.boosting_type, config_.io_config.input_model.c_str()));
-  boosting_->SaveModelToIfElse(-1, config_.io_config.convert_model.c_str());
+  if (!boosting_->SaveModelToIfElse(-1, config_.io_config.convert_model.c_str())) {
+    Log::Fatal("Cannot save converted model to %s", config_.io_config.convert_model.c_str());
+  }
 }
 
 

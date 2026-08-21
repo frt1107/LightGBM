@@ -30,6 +30,9 @@ class Booster {
 public:
   explicit Booster(const char* filename) {
     boosting_.reset(Boosting::CreateBoosting("gbdt", filename));
+    if (boosting_ == nullptr) {
+      Log::Fatal("Cannot create boosting from model file %s", filename);
+    }
   }
 
   Booster(const Dataset* train_data,
@@ -47,6 +50,9 @@ public:
     }
 
     boosting_.reset(Boosting::CreateBoosting(config_.boosting_type, nullptr));
+    if (boosting_ == nullptr) {
+      Log::Fatal("Unknown boosting type %s", config_.boosting_type.c_str());
+    }
 
     train_data_ = train_data;
     CreateObjectiveAndMetrics();
@@ -236,12 +242,16 @@ public:
   }
 
   void SaveModelToFile(int num_iteration, const char* filename) {
-    boosting_->SaveModelToFile(num_iteration, filename);
+    if (!boosting_->SaveModelToFile(num_iteration, filename)) {
+      Log::Fatal("Cannot save model to %s", filename);
+    }
   }
 
   void LoadModelFromString(const char* model_str) {
     size_t len = std::strlen(model_str);
-    boosting_->LoadModelFromString(model_str, len);
+    if (!boosting_->LoadModelFromString(model_str, len)) {
+      Log::Fatal("Cannot load model from string");
+    }
   }
 
   std::string SaveModelToString(int num_iteration) {

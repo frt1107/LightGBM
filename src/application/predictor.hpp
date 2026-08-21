@@ -3,6 +3,7 @@
 
 #include <LightGBM/meta.h>
 #include <LightGBM/boosting.h>
+#include <LightGBM/utils/common.h>
 #include <LightGBM/utils/text_reader.h>
 #include <LightGBM/dataset.h>
 
@@ -139,6 +140,7 @@ public:
     if (result_file == NULL) {
       Log::Fatal("Prediction results file %s cannot be found.", result_filename);
     }
+    Common::FileCloser result_file_closer(result_file, result_filename);
     auto parser = std::unique_ptr<Parser>(Parser::CreateParser(data_filename, has_header, boosting_->MaxFeatureIdx() + 1, boosting_->LabelIdx()));
 
     if (parser == nullptr) {
@@ -209,11 +211,13 @@ public:
       }
       OMP_THROW_EX();
       for (data_size_t i = 0; i < static_cast<data_size_t>(result_to_write.size()); ++i) {
-        fprintf(result_file, "%s\n", result_to_write[i].c_str());
+        if (fprintf(result_file, "%s\n", result_to_write[i].c_str()) < 0) {
+          Log::Fatal("Cannot write prediction result, maybe out of disk space");
+        }
       }
     };
     predict_data_reader.ReadAllAndProcessParallel(process_fun);
-    fclose(result_file);
+    result_file_closer.Close();
   }
 
 private:

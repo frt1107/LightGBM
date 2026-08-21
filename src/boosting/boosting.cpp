@@ -50,11 +50,13 @@ Boosting* Boosting::CreateBoosting(const std::string& type, const char* filename
       } else if (type == std::string("goss")) {
         ret.reset(new GOSS());
       } else if (type == std::string("rf")) {
-        return new RF();
+        ret.reset(new RF());
       } else {
         Log::Fatal("unknown boosting type %s", type.c_str());
       }
-      LoadFileToBoosting(ret.get(), filename);
+      if (!LoadFileToBoosting(ret.get(), filename)) {
+        Log::Fatal("Cannot load model from %s", filename);
+      }
     } else {
       Log::Fatal("unknown model format or submodel type in model file %s", filename);
     }

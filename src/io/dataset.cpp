@@ -3,6 +3,7 @@
 #include <LightGBM/utils/openmp_wrapper.h>
 #include <LightGBM/utils/threading.h>
 #include <LightGBM/utils/array_args.h>
+#include <LightGBM/utils/common.h>
 
 #include <chrono>
 #include <cstdio>
@@ -545,8 +546,9 @@ void Dataset::SaveBinaryFile(const char* bin_filename) {
       Log::Fatal("Cannot write binary data to %s ", bin_filename);
     }
     Log::Info("Saving data to binary file %s", bin_filename);
+    Common::FileCloser file_closer(file, bin_filename);
     size_t size_of_token = std::strlen(binary_file_token);
-    fwrite(binary_file_token, sizeof(char), size_of_token, file);
+    Common::FWrite(binary_file_token, sizeof(char), size_of_token, file);
     // get size of header
     size_t size_of_header = sizeof(num_data_) + sizeof(num_features_) + sizeof(num_total_features_)
       + sizeof(int) * num_total_features_ + sizeof(label_idx_) + sizeof(num_groups_)
@@ -555,32 +557,32 @@ void Dataset::SaveBinaryFile(const char* bin_filename) {
     for (int i = 0; i < num_total_features_; ++i) {
       size_of_header += feature_names_[i].size() + sizeof(int);
     }
-    fwrite(&size_of_header, sizeof(size_of_header), 1, file);
+    Common::FWrite(&size_of_header, sizeof(size_of_header), 1, file);
     // write header
-    fwrite(&num_data_, sizeof(num_data_), 1, file);
-    fwrite(&num_features_, sizeof(num_features_), 1, file);
-    fwrite(&num_total_features_, sizeof(num_total_features_), 1, file);
-    fwrite(&label_idx_, sizeof(label_idx_), 1, file);
-    fwrite(used_feature_map_.data(), sizeof(int), num_total_features_, file);
-    fwrite(&num_groups_, sizeof(num_groups_), 1, file);
-    fwrite(real_feature_idx_.data(), sizeof(int), num_features_, file);
-    fwrite(feature2group_.data(), sizeof(int), num_features_, file);
-    fwrite(feature2subfeature_.data(), sizeof(int), num_features_, file);
-    fwrite(group_bin_boundaries_.data(), sizeof(uint64_t), num_groups_ + 1, file);
-    fwrite(group_feature_start_.data(), sizeof(int), num_groups_, file);
-    fwrite(group_feature_cnt_.data(), sizeof(int), num_groups_, file);
+    Common::FWrite(&num_data_, sizeof(num_data_), 1, file);
+    Common::FWrite(&num_features_, sizeof(num_features_), 1, file);
+    Common::FWrite(&num_total_features_, sizeof(num_total_features_), 1, file);
+    Common::FWrite(&label_idx_, sizeof(label_idx_), 1, file);
+    Common::FWrite(used_feature_map_.data(), sizeof(int), num_total_features_, file);
+    Common::FWrite(&num_groups_, sizeof(num_groups_), 1, file);
+    Common::FWrite(real_feature_idx_.data(), sizeof(int), num_features_, file);
+    Common::FWrite(feature2group_.data(), sizeof(int), num_features_, file);
+    Common::FWrite(feature2subfeature_.data(), sizeof(int), num_features_, file);
+    Common::FWrite(group_bin_boundaries_.data(), sizeof(uint64_t), num_groups_ + 1, file);
+    Common::FWrite(group_feature_start_.data(), sizeof(int), num_groups_, file);
+    Common::FWrite(group_feature_cnt_.data(), sizeof(int), num_groups_, file);
 
     // write feature names
     for (int i = 0; i < num_total_features_; ++i) {
       int str_len = static_cast<int>(feature_names_[i].size());
-      fwrite(&str_len, sizeof(int), 1, file);
+      Common::FWrite(&str_len, sizeof(int), 1, file);
       const char* c_str = feature_names_[i].c_str();
-      fwrite(c_str, sizeof(char), str_len, file);
+      Common::FWrite(c_str, sizeof(char), str_len, file);
     }
 
     // get size of meta data
     size_t size_of_metadata = metadata_.SizesInByte();
-    fwrite(&size_of_metadata, sizeof(size_of_metadata), 1, file);
+    Common::FWrite(&size_of_metadata, sizeof(size_of_metadata), 1, file);
     // write meta data
     metadata_.SaveBinaryToFile(file);
 
@@ -588,11 +590,11 @@ void Dataset::SaveBinaryFile(const char* bin_filename) {
     for (int i = 0; i < num_groups_; ++i) {
       // get size of feature
       size_t size_of_feature = feature_groups_[i]->SizesInByte();
-      fwrite(&size_of_feature, sizeof(size_of_feature), 1, file);
+      Common::FWrite(&size_of_feature, sizeof(size_of_feature), 1, file);
       // write feature
       feature_groups_[i]->SaveBinaryToFile(file);
     }
-    fclose(file);
+    file_closer.Close();
   }
 }
 
