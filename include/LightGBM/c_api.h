@@ -3,6 +3,7 @@
 
 #include <LightGBM/meta.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <stdexcept>
@@ -762,11 +763,14 @@ LIGHTGBM_C_EXPORT int LGBM_NetworkInitWithFunctions(int num_machines, int rank,
                                                     void* allgather_ext_fun);
 
 // exception handle and error msg
-static char* LastErrorMsg() { static THREAD_LOCAL char err_msg[512] = "Everything is fine"; return err_msg; }
+#define LGBM_MAX_ERROR_MSG_SIZE (512)
+static char* LastErrorMsg() { static THREAD_LOCAL char err_msg[LGBM_MAX_ERROR_MSG_SIZE] = "Everything is fine"; return err_msg; }
 
 #pragma warning(disable : 4996)
 inline void LGBM_SetLastError(const char* msg) {
-  std::strcpy(LastErrorMsg(), msg);
+  const size_t len = std::min(std::strlen(msg), static_cast<size_t>(LGBM_MAX_ERROR_MSG_SIZE - 1));
+  std::memcpy(LastErrorMsg(), msg, len);
+  LastErrorMsg()[len] = '\0';
 }
 
 inline int LGBM_APIHandleException(const std::exception& ex) {

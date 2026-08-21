@@ -107,12 +107,15 @@ RUN apt-get autoremove -y && apt-get clean && \
 #           JUPYTER 
 #################################################################################################################
 
-# password: keras 
-# password key: --NotebookApp.password='sha1:98b767162d34:8da1bc3c75a0f29145769edc977375a373407824'
+# The notebook is protected by a token which is generated at startup and printed
+# to the container logs (`docker logs <container>`). To use a fixed password
+# instead, pass a hashed password at run time, e.g.
+#   docker run -e JUPYTER_PASSWORD="$(python -c \
+#     "from notebook.auth import passwd; print(passwd())")" ...
 
 # Add a notebook profile.
 RUN mkdir -p -m 700 /root/.jupyter/ && \
-    echo "c.NotebookApp.ip = '*'" >> /root/.jupyter/jupyter_notebook_config.py
+    echo "c.NotebookApp.ip = '0.0.0.0'" >> /root/.jupyter/jupyter_notebook_config.py
 
 VOLUME /home
 WORKDIR /home
@@ -121,4 +124,4 @@ WORKDIR /home
 EXPOSE 8888
 
 ENTRYPOINT [ "/tini", "--" ]
-CMD /bin/bash -c "source activate py3 && jupyter notebook --allow-root --no-browser --NotebookApp.password='sha1:98b767162d34:8da1bc3c75a0f29145769edc977375a373407824' && source deactivate"
+CMD /bin/bash -c "source activate py3 && jupyter notebook --allow-root --no-browser --NotebookApp.password=\"\${JUPYTER_PASSWORD:-}\" && source deactivate"
