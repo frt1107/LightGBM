@@ -345,6 +345,46 @@ private:
   std::function<std::pair<int, double>(int idx)> iter_fun_;
 };
 
+namespace {
+
+OverallConfig ConfigFromParameters(const char* parameters) {
+  auto param = ConfigBase::Str2Map(parameters);
+  OverallConfig config;
+  config.Set(param);
+  if (config.num_threads > 0) {
+    omp_set_num_threads(config.num_threads);
+  }
+  return config;
+}
+
+std::unique_ptr<Dataset> ConstructDatasetFromSampleData(
+  std::vector<std::vector<double>>& sample_values,
+  std::vector<std::vector<int>>& sample_indices,
+  int sample_cnt,
+  data_size_t nrow,
+  const IOConfig& io_config) {
+  DatasetLoader loader(io_config, nullptr, 1, nullptr);
+  auto sample_values_ptr = Common::Vector2Ptr<double>(sample_values);
+  auto sample_indices_ptr = Common::Vector2Ptr<int>(sample_indices);
+  auto num_per_col = Common::VectorSize<double>(sample_values);
+  std::unique_ptr<Dataset> ret(loader.CostructFromSampleData(sample_values_ptr.data(),
+                                                             sample_indices_ptr.data(),
+                                                             static_cast<int>(sample_values.size()),
+                                                             num_per_col.data(),
+                                                             sample_cnt, nrow));
+  return ret;
+}
+
+std::unique_ptr<Dataset> ConstructDatasetFromReference(
+  data_size_t nrow,
+  const DatasetHandle reference) {
+  std::unique_ptr<Dataset> ret(new Dataset(nrow));
+  ret->CreateValid(reinterpret_cast<const Dataset*>(reference));
+  return ret;
+}
+
+}
+
 // start of c_api functions
 
 const char* LGBM_GetLastError() {
@@ -356,12 +396,7 @@ int LGBM_DatasetCreateFromFile(const char* filename,
                                const DatasetHandle reference,
                                DatasetHandle* out) {
   API_BEGIN();
-  auto param = ConfigBase::Str2Map(parameters);
-  OverallConfig config;
-  config.Set(param);
-  if (config.num_threads > 0) {
-    omp_set_num_threads(config.num_threads);
-  }
+  auto config = ConfigFromParameters(parameters);
   DatasetLoader loader(config.io_config,nullptr, 1, filename);
   if (reference == nullptr) {
     if (Network::num_machines() == 1) {
@@ -386,12 +421,7 @@ int LGBM_DatasetCreateFromSampledColumn(double** sample_data,
                                         const char* parameters,
                                         DatasetHandle* out) {
   API_BEGIN();
-  auto param = ConfigBase::Str2Map(parameters);
-  OverallConfig config;
-  config.Set(param);
-  if (config.num_threads > 0) {
-    omp_set_num_threads(config.num_threads);
-  }
+  auto config = ConfigFromParameters(parameters);
   DatasetLoader loader(config.io_config, nullptr, 1, nullptr);
   *out = loader.CostructFromSampleData(sample_data, sample_indices, ncol, num_per_col,
                                        num_sample_row,
@@ -476,12 +506,7 @@ int LGBM_DatasetCreateFromMat(const void* data,
                               const DatasetHandle reference,
                               DatasetHandle* out) {
   API_BEGIN();
-  auto param = ConfigBase::Str2Map(parameters);
-  OverallConfig config;
-  config.Set(param);
-  if (config.num_threads > 0) {
-    omp_set_num_threads(config.num_threads);
-  }
+  auto config = ConfigFromParameters(parameters);
   std::unique_ptr<Dataset> ret;
   auto get_row_fun = RowFunctionFromDenseMatric(data, nrow, ncol, data_type, is_row_major);
   if (reference == nullptr) {
@@ -502,16 +527,10 @@ int LGBM_DatasetCreateFromMat(const void* data,
         }
       }
     }
-    DatasetLoader loader(config.io_config, nullptr, 1, nullptr);
-    ret.reset(loader.CostructFromSampleData(Common::Vector2Ptr<double>(sample_values).data(),
-                                            Common::Vector2Ptr<int>(sample_idx).data(),
-                                            static_cast<int>(sample_values.size()),
-                                            Common::VectorSize<double>(sample_values).data(),
-                                            sample_cnt, nrow));
+    ret = ConstructDatasetFromSampleData(sample_values, sample_idx, sample_cnt, nrow,
+                                         config.io_config);
   } else {
-    ret.reset(new Dataset(nrow));
-    ret->CreateValid(
-      reinterpret_cast<const Dataset*>(reference));
+    ret = ConstructDatasetFromReference(nrow, reference);
   }
   OMP_INIT_EX();
   #pragma omp parallel for schedule(static)
@@ -540,12 +559,7 @@ int LGBM_DatasetCreateFromCSR(const void* indptr,
                               const DatasetHandle reference,
                               DatasetHandle* out) {
   API_BEGIN();
-  auto param = ConfigBase::Str2Map(parameters);
-  OverallConfig config;
-  config.Set(param);
-  if (config.num_threads > 0) {
-    omp_set_num_threads(config.num_threads);
-  }
+  auto config = ConfigFromParameters(parameters);
   std::unique_ptr<Dataset> ret;
   auto get_row_fun = RowFunctionFromCSR(indptr, indptr_type, indices, data, data_type, nindptr, nelem);
   int32_t nrow = static_cast<int32_t>(nindptr - 1);
@@ -568,16 +582,10 @@ int LGBM_DatasetCreateFromCSR(const void* indptr,
         }
       }
     }
-    DatasetLoader loader(config.io_config, nullptr, 1, nullptr);
-    ret.reset(loader.CostructFromSampleData(Common::Vector2Ptr<double>(sample_values).data(),
-                                            Common::Vector2Ptr<int>(sample_idx).data(),
-                                            static_cast<int>(sample_values.size()),
-                                            Common::VectorSize<double>(sample_values).data(),
-                                            sample_cnt, nrow));
+    ret = ConstructDatasetFromSampleData(sample_values, sample_idx, sample_cnt, nrow,
+                                         config.io_config);
   } else {
-    ret.reset(new Dataset(nrow));
-    ret->CreateValid(
-      reinterpret_cast<const Dataset*>(reference));
+    ret = ConstructDatasetFromReference(nrow, reference);
   }
   OMP_INIT_EX();
   #pragma omp parallel for schedule(static)
@@ -606,12 +614,7 @@ int LGBM_DatasetCreateFromCSC(const void* col_ptr,
                               const DatasetHandle reference,
                               DatasetHandle* out) {
   API_BEGIN();
-  auto param = ConfigBase::Str2Map(parameters);
-  OverallConfig config;
-  config.Set(param);
-  if (config.num_threads > 0) {
-    omp_set_num_threads(config.num_threads);
-  }
+  auto config = ConfigFromParameters(parameters);
   std::unique_ptr<Dataset> ret;
   int32_t nrow = static_cast<int32_t>(num_row);
   if (reference == nullptr) {
@@ -637,16 +640,10 @@ int LGBM_DatasetCreateFromCSC(const void* col_ptr,
       OMP_LOOP_EX_END();
     }
     OMP_THROW_EX();
-    DatasetLoader loader(config.io_config, nullptr, 1, nullptr);
-    ret.reset(loader.CostructFromSampleData(Common::Vector2Ptr<double>(sample_values).data(),
-                                            Common::Vector2Ptr<int>(sample_idx).data(),
-                                            static_cast<int>(sample_values.size()),
-                                            Common::VectorSize<double>(sample_values).data(),
-                                            sample_cnt, nrow));
+    ret = ConstructDatasetFromSampleData(sample_values, sample_idx, sample_cnt, nrow,
+                                         config.io_config);
   } else {
-    ret.reset(new Dataset(nrow));
-    ret->CreateValid(
-      reinterpret_cast<const Dataset*>(reference));
+    ret = ConstructDatasetFromReference(nrow, reference);
   }
   OMP_INIT_EX();
   #pragma omp parallel for schedule(static)
@@ -681,12 +678,7 @@ int LGBM_DatasetGetSubset(
   const char* parameters,
   DatasetHandle* out) {
   API_BEGIN();
-  auto param = ConfigBase::Str2Map(parameters);
-  OverallConfig config;
-  config.Set(param);
-  if (config.num_threads > 0) {
-    omp_set_num_threads(config.num_threads);
-  }
+  auto config = ConfigFromParameters(parameters);
   auto full_dataset = reinterpret_cast<const Dataset*>(handle);
   CHECK(num_used_row_indices > 0);
   const int32_t lower = 0;
@@ -1232,48 +1224,71 @@ int LGBM_NetworkInitWithFunctions(int num_machines, int rank,
 
 // ---- start of some help functions
 
+namespace {
+
+template <typename T>
+std::function<std::vector<double>(int row_idx)>
+RowFunctionFromDenseMatricInner(const T* data_ptr, int num_row, int num_col, int is_row_major) {
+  if (is_row_major) {
+    return [data_ptr, num_col, num_row] (int row_idx) {
+      std::vector<double> ret(num_col);
+      auto tmp_ptr = data_ptr + static_cast<size_t>(num_col) * row_idx;
+      for (int i = 0; i < num_col; ++i) {
+        ret[i] = static_cast<double>(*(tmp_ptr + i));
+      }
+      return ret;
+    };
+  } else {
+    return [data_ptr, num_col, num_row] (int row_idx) {
+      std::vector<double> ret(num_col);
+      for (int i = 0; i < num_col; ++i) {
+        ret[i] = static_cast<double>(*(data_ptr + static_cast<size_t>(num_row) * i + row_idx));
+      }
+      return ret;
+    };
+  }
+}
+
+template <typename T, typename TIndPtr>
+std::function<std::vector<std::pair<int, double>>(int idx)>
+RowFunctionFromCSRInner(const TIndPtr* ptr_indptr, const int32_t* indices,
+                        const T* data_ptr, int64_t nindptr, int64_t nelem) {
+  return [ptr_indptr, indices, data_ptr, nindptr, nelem] (int idx) {
+    std::vector<std::pair<int, double>> ret;
+    int64_t start = ptr_indptr[idx];
+    int64_t end = ptr_indptr[idx + 1];
+    for (int64_t i = start; i < end; ++i) {
+      ret.emplace_back(indices[i], data_ptr[i]);
+    }
+    return ret;
+  };
+}
+
+template <typename T, typename TColPtr>
+std::function<std::pair<int, double>(int idx)>
+IterateFunctionFromCSCInner(const TColPtr* ptr_col_ptr, const int32_t* indices,
+                             const T* data_ptr, int64_t ncol_ptr, int64_t nelem, int col_idx) {
+  int64_t start = ptr_col_ptr[col_idx];
+  int64_t end = ptr_col_ptr[col_idx + 1];
+  return [ptr_col_ptr, indices, data_ptr, ncol_ptr, nelem, start, end] (int bias) {
+    int64_t i = static_cast<int64_t>(start + bias);
+    if (i >= end) {
+      return std::make_pair(-1, 0.0);
+    }
+    int idx = static_cast<int>(indices[i]);
+    double val = static_cast<double>(data_ptr[i]);
+    return std::make_pair(idx, val);
+  };
+}
+
+}
+
 std::function<std::vector<double>(int row_idx)>
 RowFunctionFromDenseMatric(const void* data, int num_row, int num_col, int data_type, int is_row_major) {
   if (data_type == C_API_DTYPE_FLOAT32) {
-    const float* data_ptr = reinterpret_cast<const float*>(data);
-    if (is_row_major) {
-      return [data_ptr, num_col, num_row] (int row_idx) {
-        std::vector<double> ret(num_col);
-        auto tmp_ptr = data_ptr + static_cast<size_t>(num_col) * row_idx;
-        for (int i = 0; i < num_col; ++i) {
-          ret[i] = static_cast<double>(*(tmp_ptr + i));
-        }
-        return ret;
-      };
-    } else {
-      return [data_ptr, num_col, num_row] (int row_idx) {
-        std::vector<double> ret(num_col);
-        for (int i = 0; i < num_col; ++i) {
-          ret[i] = static_cast<double>(*(data_ptr + static_cast<size_t>(num_row) * i + row_idx));
-        }
-        return ret;
-      };
-    }
+    return RowFunctionFromDenseMatricInner(reinterpret_cast<const float*>(data), num_row, num_col, is_row_major);
   } else if (data_type == C_API_DTYPE_FLOAT64) {
-    const double* data_ptr = reinterpret_cast<const double*>(data);
-    if (is_row_major) {
-      return [data_ptr, num_col, num_row] (int row_idx) {
-        std::vector<double> ret(num_col);
-        auto tmp_ptr = data_ptr + static_cast<size_t>(num_col) * row_idx;
-        for (int i = 0; i < num_col; ++i) {
-          ret[i] = static_cast<double>(*(tmp_ptr + i));
-        }
-        return ret;
-      };
-    } else {
-      return [data_ptr, num_col, num_row] (int row_idx) {
-        std::vector<double> ret(num_col);
-        for (int i = 0; i < num_col; ++i) {
-          ret[i] = static_cast<double>(*(data_ptr + static_cast<size_t>(num_row) * i + row_idx));
-        }
-        return ret;
-      };
-    }
+    return RowFunctionFromDenseMatricInner(reinterpret_cast<const double*>(data), num_row, num_col, is_row_major);
   }
   throw std::runtime_error("unknown data type in RowFunctionFromDenseMatric");
 }
@@ -1301,52 +1316,16 @@ RowFunctionFromCSR(const void* indptr, int indptr_type, const int32_t* indices, 
   if (data_type == C_API_DTYPE_FLOAT32) {
     const float* data_ptr = reinterpret_cast<const float*>(data);
     if (indptr_type == C_API_DTYPE_INT32) {
-      const int32_t* ptr_indptr = reinterpret_cast<const int32_t*>(indptr);
-      return [ptr_indptr, indices, data_ptr, nindptr, nelem] (int idx) {
-        std::vector<std::pair<int, double>> ret;
-        int64_t start = ptr_indptr[idx];
-        int64_t end = ptr_indptr[idx + 1];
-        for (int64_t i = start; i < end; ++i) {
-          ret.emplace_back(indices[i], data_ptr[i]);
-        }
-        return ret;
-      };
+      return RowFunctionFromCSRInner(reinterpret_cast<const int32_t*>(indptr), indices, data_ptr, nindptr, nelem);
     } else if (indptr_type == C_API_DTYPE_INT64) {
-      const int64_t* ptr_indptr = reinterpret_cast<const int64_t*>(indptr);
-      return [ptr_indptr, indices, data_ptr, nindptr, nelem] (int idx) {
-        std::vector<std::pair<int, double>> ret;
-        int64_t start = ptr_indptr[idx];
-        int64_t end = ptr_indptr[idx + 1];
-        for (int64_t i = start; i < end; ++i) {
-          ret.emplace_back(indices[i], data_ptr[i]);
-        }
-        return ret;
-      };
+      return RowFunctionFromCSRInner(reinterpret_cast<const int64_t*>(indptr), indices, data_ptr, nindptr, nelem);
     }
   } else if (data_type == C_API_DTYPE_FLOAT64) {
     const double* data_ptr = reinterpret_cast<const double*>(data);
     if (indptr_type == C_API_DTYPE_INT32) {
-      const int32_t* ptr_indptr = reinterpret_cast<const int32_t*>(indptr);
-      return [ptr_indptr, indices, data_ptr, nindptr, nelem] (int idx) {
-        std::vector<std::pair<int, double>> ret;
-        int64_t start = ptr_indptr[idx];
-        int64_t end = ptr_indptr[idx + 1];
-        for (int64_t i = start; i < end; ++i) {
-          ret.emplace_back(indices[i], data_ptr[i]);
-        }
-        return ret;
-      };
+      return RowFunctionFromCSRInner(reinterpret_cast<const int32_t*>(indptr), indices, data_ptr, nindptr, nelem);
     } else if (indptr_type == C_API_DTYPE_INT64) {
-      const int64_t* ptr_indptr = reinterpret_cast<const int64_t*>(indptr);
-      return [ptr_indptr, indices, data_ptr, nindptr, nelem] (int idx) {
-        std::vector<std::pair<int, double>> ret;
-        int64_t start = ptr_indptr[idx];
-        int64_t end = ptr_indptr[idx + 1];
-        for (int64_t i = start; i < end; ++i) {
-          ret.emplace_back(indices[i], data_ptr[i]);
-        }
-        return ret;
-      };
+      return RowFunctionFromCSRInner(reinterpret_cast<const int64_t*>(indptr), indices, data_ptr, nindptr, nelem);
     }
   }
   throw std::runtime_error("unknown data type in RowFunctionFromCSR");
@@ -1358,60 +1337,20 @@ IterateFunctionFromCSC(const void* col_ptr, int col_ptr_type, const int32_t* ind
   if (data_type == C_API_DTYPE_FLOAT32) {
     const float* data_ptr = reinterpret_cast<const float*>(data);
     if (col_ptr_type == C_API_DTYPE_INT32) {
-      const int32_t* ptr_col_ptr = reinterpret_cast<const int32_t*>(col_ptr);
-      int64_t start = ptr_col_ptr[col_idx];
-      int64_t end = ptr_col_ptr[col_idx + 1];
-      return [ptr_col_ptr, indices, data_ptr, ncol_ptr, nelem, start, end] (int bias) {
-        int64_t i = static_cast<int64_t>(start + bias);
-        if (i >= end) {
-          return std::make_pair(-1, 0.0);
-        }
-        int idx = static_cast<int>(indices[i]);
-        double val = static_cast<double>(data_ptr[i]);
-        return std::make_pair(idx, val);
-      };
+      return IterateFunctionFromCSCInner(reinterpret_cast<const int32_t*>(col_ptr), indices, data_ptr,
+                                         ncol_ptr, nelem, col_idx);
     } else if (col_ptr_type == C_API_DTYPE_INT64) {
-      const int64_t* ptr_col_ptr = reinterpret_cast<const int64_t*>(col_ptr);
-      int64_t start = ptr_col_ptr[col_idx];
-      int64_t end = ptr_col_ptr[col_idx + 1];
-      return [ptr_col_ptr, indices, data_ptr, ncol_ptr, nelem, start, end] (int bias) {
-        int64_t i = static_cast<int64_t>(start + bias);
-        if (i >= end) {
-          return std::make_pair(-1, 0.0);
-        }
-        int idx = static_cast<int>(indices[i]);
-        double val = static_cast<double>(data_ptr[i]);
-        return std::make_pair(idx, val);
-      };
+      return IterateFunctionFromCSCInner(reinterpret_cast<const int64_t*>(col_ptr), indices, data_ptr,
+                                         ncol_ptr, nelem, col_idx);
     }
   } else if (data_type == C_API_DTYPE_FLOAT64) {
     const double* data_ptr = reinterpret_cast<const double*>(data);
     if (col_ptr_type == C_API_DTYPE_INT32) {
-      const int32_t* ptr_col_ptr = reinterpret_cast<const int32_t*>(col_ptr);
-      int64_t start = ptr_col_ptr[col_idx];
-      int64_t end = ptr_col_ptr[col_idx + 1];
-      return [ptr_col_ptr, indices, data_ptr, ncol_ptr, nelem, start, end] (int bias) {
-        int64_t i = static_cast<int64_t>(start + bias);
-        if (i >= end) {
-          return std::make_pair(-1, 0.0);
-        }
-        int idx = static_cast<int>(indices[i]);
-        double val = static_cast<double>(data_ptr[i]);
-        return std::make_pair(idx, val);
-      };
+      return IterateFunctionFromCSCInner(reinterpret_cast<const int32_t*>(col_ptr), indices, data_ptr,
+                                         ncol_ptr, nelem, col_idx);
     } else if (col_ptr_type == C_API_DTYPE_INT64) {
-      const int64_t* ptr_col_ptr = reinterpret_cast<const int64_t*>(col_ptr);
-      int64_t start = ptr_col_ptr[col_idx];
-      int64_t end = ptr_col_ptr[col_idx + 1];
-      return [ptr_col_ptr, indices, data_ptr, ncol_ptr, nelem, start, end] (int bias) {
-        int64_t i = static_cast<int64_t>(start + bias);
-        if (i >= end) {
-          return std::make_pair(-1, 0.0);
-        }
-        int idx = static_cast<int>(indices[i]);
-        double val = static_cast<double>(data_ptr[i]);
-        return std::make_pair(idx, val);
-      };
+      return IterateFunctionFromCSCInner(reinterpret_cast<const int64_t*>(col_ptr), indices, data_ptr,
+                                         ncol_ptr, nelem, col_idx);
     }
   }
   throw std::runtime_error("unknown data type in CSC matrix");

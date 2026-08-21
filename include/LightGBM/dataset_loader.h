@@ -45,6 +45,12 @@ private:
 
   void ConstructBinMappersFromTextData(int rank, int num_machines, const std::vector<std::string>& sample_data, const Parser* parser, Dataset* dataset);
 
+  std::vector<std::unique_ptr<BinMapper>> ConstructBinMappers(
+    int rank, int num_machines, double** sample_values, const int* num_per_col,
+    int num_col, size_t total_sample_size, data_size_t filter_cnt);
+
+  void FillFeatureNames(int num_col);
+
   /*! \brief Extract local features from memory */
   void ExtractFeaturesFromMemory(std::vector<std::string>& text_data, const Parser* parser, Dataset* dataset);
 

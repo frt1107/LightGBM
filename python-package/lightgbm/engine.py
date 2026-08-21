@@ -15,6 +15,22 @@ from .compat import (SKLEARN_INSTALLED, _LGBMGroupKFold, _LGBMStratifiedKFold,
                      integer_types, range_, string_type)
 
 
+def _normalize_callbacks(callbacks):
+    if callbacks is None:
+        return set()
+    for i, cb in enumerate(callbacks):
+        cb.__dict__.setdefault('order', i - len(callbacks))
+    return set(callbacks)
+
+
+def _split_callbacks(callbacks):
+    callbacks_before_iter = {cb for cb in callbacks if getattr(cb, 'before_iteration', False)}
+    callbacks_after_iter = callbacks - callbacks_before_iter
+    callbacks_before_iter = sorted(callbacks_before_iter, key=attrgetter('order'))
+    callbacks_after_iter = sorted(callbacks_after_iter, key=attrgetter('order'))
+    return callbacks_before_iter, callbacks_after_iter
+
+
 def train(params, train_set, num_boost_round=100,
           valid_sets=None, valid_names=None,
           fobj=None, feval=None, init_model=None,
@@ -148,12 +164,7 @@ def train(params, train_set, num_boost_round=100,
             else:
                 name_valid_sets.append('valid_' + str(i))
     # process callbacks
-    if callbacks is None:
-        callbacks = set()
-    else:
-        for i, cb in enumerate(callbacks):
-            cb.__dict__.setdefault('order', i - len(callbacks))
-        callbacks = set(callbacks)
+    callbacks = _normalize_callbacks(callbacks)
 
     # Most of legacy advanced options becomes callbacks
     if verbose_eval is True:
@@ -170,10 +181,7 @@ def train(params, train_set, num_boost_round=100,
     if evals_result is not None:
         callbacks.add(callback.record_evaluation(evals_result))
 
-    callbacks_before_iter = {cb for cb in callbacks if getattr(cb, 'before_iteration', False)}
-    callbacks_after_iter = callbacks - callbacks_before_iter
-    callbacks_before_iter = sorted(callbacks_before_iter, key=attrgetter('order'))
-    callbacks_after_iter = sorted(callbacks_after_iter, key=attrgetter('order'))
+    callbacks_before_iter, callbacks_after_iter = _split_callbacks(callbacks)
 
     # construct booster
     try:
@@ -418,12 +426,7 @@ def cv(params, train_set, num_boost_round=100,
                             stratified=stratified, shuffle=shuffle)
 
     # setup callbacks
-    if callbacks is None:
-        callbacks = set()
-    else:
-        for i, cb in enumerate(callbacks):
-            cb.__dict__.setdefault('order', i - len(callbacks))
-        callbacks = set(callbacks)
+    callbacks = _normalize_callbacks(callbacks)
     if early_stopping_rounds is not None:
         callbacks.add(callback.early_stopping(early_stopping_rounds, verbose=False))
     if verbose_eval is True:
@@ -431,10 +434,7 @@ def cv(params, train_set, num_boost_round=100,
     elif isinstance(verbose_eval, integer_types):
         callbacks.add(callback.print_evaluation(verbose_eval, show_stdv=show_stdv))
 
-    callbacks_before_iter = {cb for cb in callbacks if getattr(cb, 'before_iteration', False)}
-    callbacks_after_iter = callbacks - callbacks_before_iter
-    callbacks_before_iter = sorted(callbacks_before_iter, key=attrgetter('order'))
-    callbacks_after_iter = sorted(callbacks_after_iter, key=attrgetter('order'))
+    callbacks_before_iter, callbacks_after_iter = _split_callbacks(callbacks)
 
     for i in range_(num_boost_round):
         for cb in callbacks_before_iter:
