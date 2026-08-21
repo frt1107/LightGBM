@@ -527,7 +527,7 @@ class _InnerPredictor(object):
         """
         Predict for a csr data
         """
-        # CSR's format-specific column argument is the number of columns.
+        # for CSR the format dimension is the number of columns
         return self.__pred_for_sparse(csr, num_iteration, predict_type,
                                       _LIB.LGBM_BoosterPredictForCSR,
                                       len(csr.indptr) - 1, csr.shape[1])
@@ -536,7 +536,7 @@ class _InnerPredictor(object):
         """
         Predict for a csc data
         """
-        # CSC's format-specific column argument is the number of rows.
+        # for CSC the format dimension is the number of rows
         return self.__pred_for_sparse(csc, num_iteration, predict_type,
                                       _LIB.LGBM_BoosterPredictForCSC,
                                       csc.shape[0], csc.shape[0])
