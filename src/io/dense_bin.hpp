@@ -2,6 +2,7 @@
 #define LIGHTGBM_IO_DENSE_BIN_HPP_
 
 #include <LightGBM/bin.h>
+#include <LightGBM/utils/common.h>
 
 #include <vector>
 #include <cstring>
@@ -303,7 +304,7 @@ public:
   }
 
   void SaveBinaryToFile(FILE* file) const override {
-    fwrite(data_.data(), sizeof(VAL_T), num_data_, file);
+    Common::FWrite(data_.data(), sizeof(VAL_T), num_data_, file);
   }
 
   size_t SizesInByte() const override {

@@ -215,6 +215,9 @@ bool GBDT::SaveModelToIfElse(int num_iteration, const char* filename) const {
     std::string origin((std::istreambuf_iterator<char>(ifs)),
       (std::istreambuf_iterator<char>()));
     output_file.open(filename);
+    if (!output_file.is_open()) {
+      Log::Fatal("Cannot open %s to save model", filename);
+    }
     output_file << "#define USE_HARD_CODE 0" << '\n';
     output_file << "#ifndef USE_HARD_CODE" << '\n';
     output_file << origin << '\n';
@@ -223,6 +226,9 @@ bool GBDT::SaveModelToIfElse(int num_iteration, const char* filename) const {
     output_file << "#endif" << '\n';
   } else {
     output_file.open(filename);
+    if (!output_file.is_open()) {
+      Log::Fatal("Cannot open %s to save model", filename);
+    }
     output_file << ModelToIfElse(num_iteration);
   }
 
@@ -307,6 +313,9 @@ bool GBDT::SaveModelToFile(int num_iteration, const char* filename) const {
   /*! \brief File to write models */
   std::ofstream output_file;
   output_file.open(filename, std::ios::out | std::ios::binary);
+  if (!output_file.is_open()) {
+    Log::Fatal("Cannot open %s to save model", filename);
+  }
   std::string str_to_write = SaveModelToString(num_iteration);
   output_file.write(str_to_write.c_str(), str_to_write.size());
   output_file.close();

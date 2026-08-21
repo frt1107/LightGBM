@@ -568,8 +568,12 @@ std::string GPUTreeLearner::GetBuildLog(const std::string &opts) {
       try {
         log = program.build_log();
       }
+      catch (const std::exception &log_error) {
+        // report why the build log could not be retrieved instead of hiding it
+        log = std::string("No log available, retrieving the build log failed: ") + log_error.what() + "\n";
+      }
       catch(...) {
-        // Something bad happened. Just return "No log available."
+        log = "No log available, retrieving the build log failed with an unknown exception.\n";
       }
     }
     return log;

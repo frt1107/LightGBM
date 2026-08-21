@@ -348,7 +348,9 @@ void GBDT::Train(int snapshot_freq, const std::string& model_output_path) {
     if (snapshot_freq > 0
         && (iter + 1) % snapshot_freq == 0) {
       std::string snapshot_out = model_output_path + ".snapshot_iter_" + std::to_string(iter + 1);
-      SaveModelToFile(-1, snapshot_out.c_str());
+      if (!SaveModelToFile(-1, snapshot_out.c_str())) {
+        Log::Fatal("Cannot save snapshot to %s", snapshot_out.c_str());
+      }
     }
   }
 }

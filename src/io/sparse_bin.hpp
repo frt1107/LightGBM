@@ -2,6 +2,7 @@
 #define LIGHTGBM_IO_SPARSE_BIN_HPP_
 
 #include <LightGBM/utils/log.h>
+#include <LightGBM/utils/common.h>
 
 #include <LightGBM/bin.h>
 
@@ -319,9 +320,9 @@ public:
   }
 
   void SaveBinaryToFile(FILE* file) const override {
-    fwrite(&num_vals_, sizeof(num_vals_), 1, file);
-    fwrite(deltas_.data(), sizeof(uint8_t), num_vals_ + 1, file);
-    fwrite(vals_.data(), sizeof(VAL_T), num_vals_, file);
+    Common::FWrite(&num_vals_, sizeof(num_vals_), 1, file);
+    Common::FWrite(deltas_.data(), sizeof(uint8_t), num_vals_ + 1, file);
+    Common::FWrite(vals_.data(), sizeof(VAL_T), num_vals_, file);
   }
 
   size_t SizesInByte() const override {

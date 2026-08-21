@@ -506,15 +506,15 @@ void Metadata::LoadFromMemory(const void* memory) {
 }
 
 void Metadata::SaveBinaryToFile(FILE* file) const {
-  fwrite(&num_data_, sizeof(num_data_), 1, file);
-  fwrite(&num_weights_, sizeof(num_weights_), 1, file);
-  fwrite(&num_queries_, sizeof(num_queries_), 1, file);
-  fwrite(label_.data(), sizeof(label_t), num_data_, file);
+  Common::FWrite(&num_data_, sizeof(num_data_), 1, file);
+  Common::FWrite(&num_weights_, sizeof(num_weights_), 1, file);
+  Common::FWrite(&num_queries_, sizeof(num_queries_), 1, file);
+  Common::FWrite(label_.data(), sizeof(label_t), num_data_, file);
   if (!weights_.empty()) {
-    fwrite(weights_.data(), sizeof(label_t), num_weights_, file);
+    Common::FWrite(weights_.data(), sizeof(label_t), num_weights_, file);
   }
   if (!query_boundaries_.empty()) {
-    fwrite(query_boundaries_.data(), sizeof(data_size_t), num_queries_ + 1, file);
+    Common::FWrite(query_boundaries_.data(), sizeof(data_size_t), num_queries_ + 1, file);
   }
 
 }

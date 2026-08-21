@@ -456,18 +456,18 @@ namespace LightGBM {
   }
 
   void BinMapper::SaveBinaryToFile(FILE* file) const {
-    fwrite(&num_bin_, sizeof(num_bin_), 1, file);
-    fwrite(&missing_type_, sizeof(missing_type_), 1, file);
-    fwrite(&is_trival_, sizeof(is_trival_), 1, file);
-    fwrite(&sparse_rate_, sizeof(sparse_rate_), 1, file);
-    fwrite(&bin_type_, sizeof(bin_type_), 1, file);
-    fwrite(&min_val_, sizeof(min_val_), 1, file);
-    fwrite(&max_val_, sizeof(max_val_), 1, file);
-    fwrite(&default_bin_, sizeof(default_bin_), 1, file);
+    Common::FWrite(&num_bin_, sizeof(num_bin_), 1, file);
+    Common::FWrite(&missing_type_, sizeof(missing_type_), 1, file);
+    Common::FWrite(&is_trival_, sizeof(is_trival_), 1, file);
+    Common::FWrite(&sparse_rate_, sizeof(sparse_rate_), 1, file);
+    Common::FWrite(&bin_type_, sizeof(bin_type_), 1, file);
+    Common::FWrite(&min_val_, sizeof(min_val_), 1, file);
+    Common::FWrite(&max_val_, sizeof(max_val_), 1, file);
+    Common::FWrite(&default_bin_, sizeof(default_bin_), 1, file);
     if (bin_type_ == BinType::NumericalBin) {
-      fwrite(bin_upper_bound_.data(), sizeof(double), num_bin_, file);
+      Common::FWrite(bin_upper_bound_.data(), sizeof(double), num_bin_, file);
     } else {
-      fwrite(bin_2_categorical_.data(), sizeof(int), num_bin_, file);
+      Common::FWrite(bin_2_categorical_.data(), sizeof(int), num_bin_, file);
     }
   }
 

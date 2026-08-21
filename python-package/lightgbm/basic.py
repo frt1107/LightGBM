@@ -45,7 +45,9 @@ def _safe_call(ret):
         return value from API calls
     """
     if ret != 0:
-        raise LightGBMError(_LIB.LGBM_GetLastError())
+        last_error = _LIB.LGBM_GetLastError()
+        raise LightGBMError(last_error.decode('utf-8') if last_error else
+                            'Unknown error, return code: {}'.format(ret))
 
 
 def is_numeric(obj):
@@ -425,16 +427,16 @@ class _InnerPredictor(object):
         elif isinstance(data, list):
             try:
                 data = np.array(data)
-            except:
-                raise ValueError('Cannot convert data list to numpy array.')
+            except (TypeError, ValueError) as err:
+                raise ValueError('Cannot convert data list to numpy array: {}'.format(err))
             preds, nrow = self.__pred_for_np2d(data, num_iteration,
                                                predict_type)
         else:
             try:
                 warnings.warn('Converting data to scipy sparse matrix.')
                 csr = scipy.sparse.csr_matrix(data)
-            except:
-                raise TypeError('Cannot predict data for type {}'.format(type(data).__name__))
+            except Exception as err:
+                raise TypeError('Cannot predict data for type {}: {}'.format(type(data).__name__, err))
             preds, nrow = self.__pred_for_csr(csr, num_iteration,
                                               predict_type)
         if pred_leaf:
@@ -698,9 +700,9 @@ class Dataset(object):
         else:
             try:
                 csr = scipy.sparse.csr_matrix(data)
-                self.__init_from_csr(csr, params_str, ref_dataset)
-            except:
-                raise TypeError('Cannot initialize Dataset from {}'.format(type(data).__name__))
+            except Exception as err:
+                raise TypeError('Cannot initialize Dataset from {}: {}'.format(type(data).__name__, err))
+            self.__init_from_csr(csr, params_str, ref_dataset)
         if label is not None:
             self.set_label(label)
         if self.get_label() is None:

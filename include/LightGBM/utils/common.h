@@ -25,6 +25,55 @@ namespace LightGBM {
 
 namespace Common {
 
+/*!
+* \brief Write to file, and raise an error if not all data could be written
+*/
+inline static void FWrite(const void* data, size_t size, size_t cnt, FILE* file) {
+  if (cnt == 0) {
+    return;
+  }
+  size_t write_cnt = fwrite(data, size, cnt, file);
+  if (write_cnt != cnt) {
+    Log::Fatal("Writing to file failed, wrote %d of %d items, maybe out of disk space",
+               static_cast<int>(write_cnt), static_cast<int>(cnt));
+  }
+}
+
+/*!
+* \brief Close file, and raise an error if the buffered data could not be flushed
+*/
+inline static void FClose(FILE* file, const char* filename) {
+  if (fclose(file) != 0) {
+    Log::Fatal("Cannot close file %s, the written content may be incomplete", filename);
+  }
+}
+
+/*!
+* \brief Closes a file when going out of scope, so that file handles are not
+*        leaked when an error is raised while writing
+*/
+class FileCloser {
+public:
+  FileCloser(FILE* file, const char* filename)
+    :file_(file), filename_(filename) {}
+  FileCloser(const FileCloser&) = delete;
+  FileCloser& operator=(const FileCloser&) = delete;
+  ~FileCloser() {
+    if (file_ != nullptr) {
+      fclose(file_);
+    }
+  }
+  /*! \brief Closes the file, raising an error if the content could not be flushed */
+  void Close() {
+    FILE* file = file_;
+    file_ = nullptr;
+    FClose(file, filename_);
+  }
+private:
+  FILE* file_;
+  const char* filename_;
+};
+
 inline static char tolower(char in) {
   if (in <= 'Z' && in >= 'A')
     return in - ('Z' - 'z');

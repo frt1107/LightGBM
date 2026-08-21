@@ -11,14 +11,8 @@ from .callback import (early_stopping, print_evaluation, record_evaluation,
 from .engine import cv, train
 import os
 
-try:
-    from .sklearn import LGBMModel, LGBMRegressor, LGBMClassifier, LGBMRanker
-except ImportError:
-    pass
-try:
-    from .plotting import plot_importance, plot_metric, plot_tree, create_tree_digraph
-except ImportError:
-    pass
+from .sklearn import LGBMModel, LGBMRegressor, LGBMClassifier, LGBMRanker
+from .plotting import plot_importance, plot_metric, plot_tree, create_tree_digraph
 
 
 dir_path = os.path.dirname(os.path.realpath(__file__))
