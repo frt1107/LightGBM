@@ -148,12 +148,32 @@ void Linkers::ListenThread(int incoming_cnt) {
     // receive rank
     int read_cnt = 0;
     int size_of_int = static_cast<int>(sizeof(int));
+    bool is_incomplete = false;
     while (read_cnt < size_of_int) {
       int cur_read_cnt = handler.Recv(buffer + read_cnt, size_of_int - read_cnt);
+      if (cur_read_cnt <= 0) {
+        is_incomplete = true;
+        break;
+      }
       read_cnt += cur_read_cnt;
+    }
+    if (is_incomplete) {
+      Log::Warning("Incoming connection closed before sending its rank, ignoring it");
+      handler.Close();
+      continue;
     }
     int* ptr_in_rank = reinterpret_cast<int*>(buffer);
     int in_rank = *ptr_in_rank;
+    if (in_rank < 0 || in_rank >= num_machines_ || in_rank == rank_) {
+      Log::Warning("Received invalid rank %d from incoming connection, ignoring it", in_rank);
+      handler.Close();
+      continue;
+    }
+    if (linkers_[in_rank] != nullptr) {
+      Log::Warning("Received duplicated rank %d from incoming connection, ignoring it", in_rank);
+      handler.Close();
+      continue;
+    }
     // add new socket
     SetLinker(in_rank, handler);
     ++connected_cnt;

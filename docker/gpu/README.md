@@ -10,7 +10,16 @@ A docker file with LightGBM utilizing nvidia-docker. The file is based on the nv
 
 Running the container starts a jupyter notebook at localhost:8888
 
-jupyter password: keras
+The notebook is protected by a randomly generated token, printed to the container
+logs at startup (`docker logs lightgbm-gpu`). To use a password instead, pass a
+hashed password when starting the container:
+
+```sh
+nvidia-docker run --rm -d --name lightgbm-gpu -p 8888:8888 -v /home:/home \
+  -e JUPYTER_PASSWORD='sha1:...' lightgbm-gpu
+```
+
+Generate the hash with `python -c "from notebook.auth import passwd; print(passwd())"`.
 
 ## Requirements
 

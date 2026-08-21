@@ -93,6 +93,9 @@ public:
     }
     while (*str != '\0') {
       str = Common::Atoi(str, &idx);
+      if (idx < 0) {
+        Log::Fatal("Negative feature index %d in LibSVM file", idx);
+      }
       str = Common::SkipSpaceAndTab(str);
       if (*str == ':') {
         ++str;
