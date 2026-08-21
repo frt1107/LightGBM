@@ -493,28 +493,27 @@ class _InnerPredictor(object):
             raise ValueError("Wrong length for predict results")
         return preds, mat.shape[0]
 
-    def __pred_for_csr(self, csr, num_iteration, predict_type):
+    def __pred_for_sparse(self, sparse, num_iteration, predict_type, predict_fun, nrow, ncol):
         """
-        Predict for a csr data
+        Predict for a sparse data
         """
-        nrow = len(csr.indptr) - 1
         n_preds = self.__get_num_preds(num_iteration, nrow, predict_type)
         preds = np.zeros(n_preds, dtype=np.float64)
         out_num_preds = ctypes.c_int64(0)
 
-        ptr_indptr, type_ptr_indptr = c_int_array(csr.indptr)
-        ptr_data, type_ptr_data = c_float_array(csr.data)
+        ptr_indptr, type_ptr_indptr = c_int_array(sparse.indptr)
+        ptr_data, type_ptr_data = c_float_array(sparse.data)
 
-        _safe_call(_LIB.LGBM_BoosterPredictForCSR(
+        _safe_call(predict_fun(
             self.handle,
             ptr_indptr,
             ctypes.c_int32(type_ptr_indptr),
-            csr.indices.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
+            sparse.indices.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
             ptr_data,
             ctypes.c_int(type_ptr_data),
-            ctypes.c_int64(len(csr.indptr)),
-            ctypes.c_int64(len(csr.data)),
-            ctypes.c_int64(csr.shape[1]),
+            ctypes.c_int64(len(sparse.indptr)),
+            ctypes.c_int64(len(sparse.data)),
+            ctypes.c_int64(ncol),
             ctypes.c_int(predict_type),
             ctypes.c_int(num_iteration),
             c_str(self.pred_parameter),
@@ -523,37 +522,22 @@ class _InnerPredictor(object):
         if n_preds != out_num_preds.value:
             raise ValueError("Wrong length for predict results")
         return preds, nrow
+
+    def __pred_for_csr(self, csr, num_iteration, predict_type):
+        """
+        Predict for a csr data
+        """
+        return self.__pred_for_sparse(csr, num_iteration, predict_type,
+                                      _LIB.LGBM_BoosterPredictForCSR,
+                                      len(csr.indptr) - 1, csr.shape[1])
 
     def __pred_for_csc(self, csc, num_iteration, predict_type):
         """
         Predict for a csc data
         """
-        nrow = csc.shape[0]
-        n_preds = self.__get_num_preds(num_iteration, nrow, predict_type)
-        preds = np.zeros(n_preds, dtype=np.float64)
-        out_num_preds = ctypes.c_int64(0)
-
-        ptr_indptr, type_ptr_indptr = c_int_array(csc.indptr)
-        ptr_data, type_ptr_data = c_float_array(csc.data)
-
-        _safe_call(_LIB.LGBM_BoosterPredictForCSC(
-            self.handle,
-            ptr_indptr,
-            ctypes.c_int32(type_ptr_indptr),
-            csc.indices.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
-            ptr_data,
-            ctypes.c_int(type_ptr_data),
-            ctypes.c_int64(len(csc.indptr)),
-            ctypes.c_int64(len(csc.data)),
-            ctypes.c_int64(csc.shape[0]),
-            ctypes.c_int(predict_type),
-            ctypes.c_int(num_iteration),
-            c_str(self.pred_parameter),
-            ctypes.byref(out_num_preds),
-            preds.ctypes.data_as(ctypes.POINTER(ctypes.c_double))))
-        if n_preds != out_num_preds.value:
-            raise ValueError("Wrong length for predict results")
-        return preds, nrow
+        return self.__pred_for_sparse(csc, num_iteration, predict_type,
+                                      _LIB.LGBM_BoosterPredictForCSC,
+                                      csc.shape[0], csc.shape[0])
 
 
 class Dataset(object):

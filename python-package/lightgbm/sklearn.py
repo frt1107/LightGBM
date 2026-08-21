@@ -485,6 +485,19 @@ class LGBMModel(_LGBMModelBase):
         del train_set, valid_sets
         return self
 
+    def _validate_predict_input(self, X):
+        if self._n_features is None:
+            raise LGBMNotFittedError("Estimator not fitted, call `fit` before exploiting the model.")
+        if not _IS_PANDAS_INSTALLED or not isinstance(X, pd.DataFrame):
+            X = _LGBMCheckArray(X, accept_sparse=True, force_all_finite=False)
+        n_features = X.shape[1]
+        if self._n_features != n_features:
+            raise ValueError("Number of features of the model must "
+                             "match the input. Model n_features_ is %s and "
+                             "input n_features is %s "
+                             % (self._n_features, n_features))
+        return X
+
     def predict(self, X, raw_score=False, num_iteration=0):
         """Return the predicted value for each sample.
 
@@ -502,16 +515,7 @@ class LGBMModel(_LGBMModelBase):
         predicted_result : array-like of shape = [n_samples] or shape = [n_samples, n_classes]
             The predicted values.
         """
-        if self._n_features is None:
-            raise LGBMNotFittedError("Estimator not fitted, call `fit` before exploiting the model.")
-        if not _IS_PANDAS_INSTALLED or not isinstance(X, pd.DataFrame):
-            X = _LGBMCheckArray(X, accept_sparse=True, force_all_finite=False)
-        n_features = X.shape[1]
-        if self._n_features != n_features:
-            raise ValueError("Number of features of the model must "
-                             "match the input. Model n_features_ is %s and "
-                             "input n_features is %s "
-                             % (self._n_features, n_features))
+        X = self._validate_predict_input(X)
         return self.booster_.predict(X, raw_score=raw_score, num_iteration=num_iteration)
 
     def apply(self, X, num_iteration=0):
@@ -529,16 +533,7 @@ class LGBMModel(_LGBMModelBase):
         X_leaves : array-like of shape = [n_samples, n_trees]
             The predicted leaf every tree for each sample.
         """
-        if self._n_features is None:
-            raise LGBMNotFittedError("Estimator not fitted, call `fit` before exploiting the model.")
-        if not _IS_PANDAS_INSTALLED or not isinstance(X, pd.DataFrame):
-            X = _LGBMCheckArray(X, accept_sparse=True, force_all_finite=False)
-        n_features = X.shape[1]
-        if self._n_features != n_features:
-            raise ValueError("Number of features of the model must "
-                             "match the input. Model n_features_ is %s and "
-                             "input n_features is %s "
-                             % (self._n_features, n_features))
+        X = self._validate_predict_input(X)
         return self.booster_.predict(X, pred_leaf=True, num_iteration=num_iteration)
 
     @property
@@ -705,16 +700,7 @@ class LGBMClassifier(LGBMModel, _LGBMClassifierBase):
         predicted_probability : array-like of shape = [n_samples, n_classes]
             The predicted probability for each class for each sample.
         """
-        if self._n_features is None:
-            raise LGBMNotFittedError("Estimator not fitted, call `fit` before exploiting the model.")
-        if not _IS_PANDAS_INSTALLED or not isinstance(X, pd.DataFrame):
-            X = _LGBMCheckArray(X, accept_sparse=True, force_all_finite=False)
-        n_features = X.shape[1]
-        if self._n_features != n_features:
-            raise ValueError("Number of features of the model must "
-                             "match the input. Model n_features_ is %s and "
-                             "input n_features is %s "
-                             % (self._n_features, n_features))
+        X = self._validate_predict_input(X)
         class_probs = self.booster_.predict(X, raw_score=raw_score, num_iteration=num_iteration)
         if self._n_classes > 2:
             return class_probs
