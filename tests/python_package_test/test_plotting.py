@@ -1,8 +1,10 @@
 # coding: utf-8
 # pylint: skip-file
 import unittest
+import warnings
 
 import lightgbm as lgb
+from lightgbm.plotting import check_not_tuple_of_2_elements
 from sklearn.datasets import load_breast_cancer
 from sklearn.model_selection import train_test_split
 
@@ -104,3 +106,76 @@ class TestBasic(unittest.TestCase):
         self.assertEqual(ax2.get_title(), '')
         self.assertEqual(ax2.get_xlabel(), '')
         self.assertEqual(ax2.get_ylabel(), '')
+
+
+class TestPlottingWithoutModel(unittest.TestCase):
+    """Tests of the parts of the plotting module that need no trained model."""
+
+    def test_check_not_tuple_of_2_elements(self):
+        self.assertIsNone(check_not_tuple_of_2_elements((1, 2)))
+        for obj in [[1, 2], (1,), (1, 2, 3), 1, None]:
+            self.assertRaises(TypeError, check_not_tuple_of_2_elements, obj)
+        try:
+            check_not_tuple_of_2_elements([1, 2], 'figsize')
+        except TypeError as e:
+            self.assertEqual(str(e), 'figsize must be a tuple of 2 elements.')
+
+    def test_wrong_booster_type_raises(self):
+        for func in [lgb.plot_importance, lgb.create_tree_digraph]:
+            self.assertRaises(TypeError, func, 'not_a_booster')
+        self.assertRaises(TypeError, lgb.plot_metric, 'not_a_dict')
+
+    @unittest.skipIf(not matplotlib_installed, 'matplotlib not installed')
+    def test_plot_metric_from_eval_results_dict(self):
+        eval_results = {'v1': {'l2': [1.0, 0.5, 0.25]},
+                        'v2': {'l2': [2.0, 1.5, 1.0]}}
+        ax = lgb.plot_metric(eval_results)
+        self.assertIsInstance(ax, matplotlib.axes.Axes)
+        self.assertEqual(ax.get_title(), 'Metric during training')
+        self.assertEqual(ax.get_xlabel(), 'Iterations')
+        self.assertEqual(ax.get_ylabel(), 'l2')  # ylabel='auto' uses metric name
+        self.assertEqual(len(ax.get_lines()), 2)
+        self.assertEqual(list(ax.get_lines()[0].get_ydata()), [1.0, 0.5, 0.25])
+        self.assertEqual(ax.get_xlim(), (0, 3))
+        # y limits are padded by 20% of the range of all plotted datasets
+        self.assertEqual(ax.get_ylim(), (0.25 - 1.75 * 0.2, 2.0 + 1.75 * 0.2))
+
+    @unittest.skipIf(not matplotlib_installed, 'matplotlib not installed')
+    def test_plot_metric_custom_axes_labels_and_limits(self):
+        eval_results = {'v1': {'l2': [1.0, 0.5]}}
+        ax = lgb.plot_metric(eval_results, title=None, xlabel=None, ylabel=None,
+                             xlim=(0, 5), ylim=(0, 2), figsize=(4, 3), grid=False)
+        self.assertEqual(ax.get_title(), '')
+        self.assertEqual(ax.get_xlabel(), '')
+        self.assertEqual(ax.get_ylabel(), '')
+        self.assertEqual(ax.get_xlim(), (0, 5))
+        self.assertEqual(ax.get_ylim(), (0, 2))
+        self.assertRaises(TypeError, lgb.plot_metric, eval_results, figsize=[4, 3])
+        self.assertRaises(TypeError, lgb.plot_metric, eval_results, xlim=[0, 5])
+        self.assertRaises(TypeError, lgb.plot_metric, eval_results, ylim=[0, 2])
+
+    @unittest.skipIf(not matplotlib_installed, 'matplotlib not installed')
+    def test_plot_metric_selects_and_validates_metric(self):
+        eval_results = {'v1': {'l1': [1.0, 0.5], 'l2': [2.0, 1.0]}}
+        ax = lgb.plot_metric(eval_results, metric='l1')
+        self.assertEqual(ax.get_ylabel(), 'l1')
+        self.assertEqual(list(ax.get_lines()[0].get_ydata()), [1.0, 0.5])
+        self.assertRaises(KeyError, lgb.plot_metric, eval_results, metric='l3')
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            lgb.plot_metric(eval_results)
+        self.assertEqual(len(caught), 1)
+        self.assertIn('more than one metric available', str(caught[0].message))
+
+    @unittest.skipIf(not matplotlib_installed, 'matplotlib not installed')
+    def test_plot_metric_dataset_names(self):
+        eval_results = {'v1': {'l2': [1.0, 0.5]}, 'v2': {'l2': [2.0, 1.5]}}
+        ax = lgb.plot_metric(eval_results, dataset_names=['v2'])
+        self.assertEqual(len(ax.get_lines()), 1)
+        self.assertEqual(ax.get_lines()[0].get_label(), 'v2')
+        self.assertRaises(ValueError, lgb.plot_metric, eval_results, dataset_names=[])
+        self.assertRaises(ValueError, lgb.plot_metric, eval_results, dataset_names='v1')
+
+    @unittest.skipIf(not matplotlib_installed, 'matplotlib not installed')
+    def test_plot_metric_empty_eval_results_raises(self):
+        self.assertRaises(ValueError, lgb.plot_metric, {})

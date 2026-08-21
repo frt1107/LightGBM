@@ -548,3 +548,51 @@ class TestEngine(unittest.TestCase):
                         evals_result=evals_result)
 
         self.assertLess(np.linalg.norm(gbm.predict(X_test, raw_score=True) - np.sum(gbm.predict(X_test, pred_contrib=True), axis=1)), 1e-4)
+
+
+class TestEngineHelpers(unittest.TestCase):
+    """Tests of the helpers of the engine module."""
+
+    def test_cv_booster_dispatches_calls_to_every_booster(self):
+        class MockBooster(object):
+            def __init__(self, value):
+                self.value = value
+
+            def eval_valid(self, feval=None):
+                return [('valid', 'l2', self.value, False)]
+
+        cvbooster = lgb.engine.CVBooster()
+        self.assertEqual(cvbooster.boosters, [])
+        self.assertEqual(cvbooster.best_iteration, -1)
+        cvbooster.append(MockBooster(1.0))
+        cvbooster.append(MockBooster(2.0))
+        self.assertEqual(len(cvbooster.boosters), 2)
+        self.assertEqual(cvbooster.eval_valid(),
+                         [[('valid', 'l2', 1.0, False)], [('valid', 'l2', 2.0, False)]])
+
+    def test_agg_cv_result(self):
+        raw_results = [[('valid', 'l2', 1.0, False), ('valid', 'auc', 0.5, True)],
+                       [('valid', 'l2', 3.0, False), ('valid', 'auc', 0.7, True)]]
+        aggregated = dict((res[1], res) for res in lgb.engine._agg_cv_result(raw_results))
+        self.assertEqual(sorted(aggregated.keys()), ['auc', 'l2'])
+        self.assertEqual(aggregated['l2'][0], 'cv_agg')
+        self.assertAlmostEqual(aggregated['l2'][2], 2.0)  # mean
+        self.assertFalse(aggregated['l2'][3])  # higher is not better
+        self.assertAlmostEqual(aggregated['l2'][4], 1.0)  # standard deviation
+        self.assertAlmostEqual(aggregated['auc'][2], 0.6)
+        self.assertTrue(aggregated['auc'][3])
+        self.assertAlmostEqual(aggregated['auc'][4], 0.1)
+
+    def test_agg_cv_result_of_empty_input(self):
+        self.assertEqual(lgb.engine._agg_cv_result([]), [])
+
+    def test_make_n_folds_rejects_non_iterable_folds(self):
+        class MockDataset(object):
+            def construct(self):
+                return self
+
+            def num_data(self):
+                return 10
+
+        self.assertRaises(AttributeError, lgb.engine._make_n_folds,
+                          MockDataset(), 1, 5, {}, 0)
