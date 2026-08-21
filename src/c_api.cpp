@@ -362,24 +362,24 @@ std::unique_ptr<Dataset> ConstructDatasetFromSampleData(
   std::vector<std::vector<int>>& sample_indices,
   int sample_cnt,
   data_size_t nrow,
-  const DatasetHandle reference,
   const IOConfig& io_config) {
-  std::unique_ptr<Dataset> ret;
-  if (reference == nullptr) {
-    DatasetLoader loader(io_config, nullptr, 1, nullptr);
-    auto sample_values_ptr = Common::Vector2Ptr<double>(sample_values);
-    auto sample_indices_ptr = Common::Vector2Ptr<int>(sample_indices);
-    auto num_per_col = Common::VectorSize<double>(sample_values);
-    ret.reset(loader.CostructFromSampleData(sample_values_ptr.data(),
-                                            sample_indices_ptr.data(),
-                                            static_cast<int>(sample_values.size()),
-                                            num_per_col.data(),
-                                            sample_cnt, nrow));
-  } else {
-    ret.reset(new Dataset(nrow));
-    ret->CreateValid(
-      reinterpret_cast<const Dataset*>(reference));
-  }
+  DatasetLoader loader(io_config, nullptr, 1, nullptr);
+  auto sample_values_ptr = Common::Vector2Ptr<double>(sample_values);
+  auto sample_indices_ptr = Common::Vector2Ptr<int>(sample_indices);
+  auto num_per_col = Common::VectorSize<double>(sample_values);
+  std::unique_ptr<Dataset> ret(loader.CostructFromSampleData(sample_values_ptr.data(),
+                                                             sample_indices_ptr.data(),
+                                                             static_cast<int>(sample_values.size()),
+                                                             num_per_col.data(),
+                                                             sample_cnt, nrow));
+  return ret;
+}
+
+std::unique_ptr<Dataset> ConstructDatasetFromReference(
+  data_size_t nrow,
+  const DatasetHandle reference) {
+  std::unique_ptr<Dataset> ret(new Dataset(nrow));
+  ret->CreateValid(reinterpret_cast<const Dataset*>(reference));
   return ret;
 }
 
@@ -528,12 +528,9 @@ int LGBM_DatasetCreateFromMat(const void* data,
       }
     }
     ret = ConstructDatasetFromSampleData(sample_values, sample_idx, sample_cnt, nrow,
-                                         reference, config.io_config);
+                                         config.io_config);
   } else {
-    std::vector<std::vector<double>> sample_values;
-    std::vector<std::vector<int>> sample_idx;
-    ret = ConstructDatasetFromSampleData(sample_values, sample_idx, 0, nrow,
-                                         reference, config.io_config);
+    ret = ConstructDatasetFromReference(nrow, reference);
   }
   OMP_INIT_EX();
   #pragma omp parallel for schedule(static)
@@ -586,12 +583,9 @@ int LGBM_DatasetCreateFromCSR(const void* indptr,
       }
     }
     ret = ConstructDatasetFromSampleData(sample_values, sample_idx, sample_cnt, nrow,
-                                         reference, config.io_config);
+                                         config.io_config);
   } else {
-    std::vector<std::vector<double>> sample_values;
-    std::vector<std::vector<int>> sample_idx;
-    ret = ConstructDatasetFromSampleData(sample_values, sample_idx, 0, nrow,
-                                         reference, config.io_config);
+    ret = ConstructDatasetFromReference(nrow, reference);
   }
   OMP_INIT_EX();
   #pragma omp parallel for schedule(static)
@@ -647,12 +641,9 @@ int LGBM_DatasetCreateFromCSC(const void* col_ptr,
     }
     OMP_THROW_EX();
     ret = ConstructDatasetFromSampleData(sample_values, sample_idx, sample_cnt, nrow,
-                                         reference, config.io_config);
+                                         config.io_config);
   } else {
-    std::vector<std::vector<double>> sample_values;
-    std::vector<std::vector<int>> sample_idx;
-    ret = ConstructDatasetFromSampleData(sample_values, sample_idx, 0, nrow,
-                                         reference, config.io_config);
+    ret = ConstructDatasetFromReference(nrow, reference);
   }
   OMP_INIT_EX();
   #pragma omp parallel for schedule(static)
@@ -1258,6 +1249,38 @@ RowFunctionFromDenseMatricInner(const T* data_ptr, int num_row, int num_col, int
   }
 }
 
+template <typename T, typename TIndPtr>
+std::function<std::vector<std::pair<int, double>>(int idx)>
+RowFunctionFromCSRInner(const TIndPtr* ptr_indptr, const int32_t* indices,
+                        const T* data_ptr, int64_t nindptr, int64_t nelem) {
+  return [ptr_indptr, indices, data_ptr, nindptr, nelem] (int idx) {
+    std::vector<std::pair<int, double>> ret;
+    int64_t start = ptr_indptr[idx];
+    int64_t end = ptr_indptr[idx + 1];
+    for (int64_t i = start; i < end; ++i) {
+      ret.emplace_back(indices[i], data_ptr[i]);
+    }
+    return ret;
+  };
+}
+
+template <typename T, typename TColPtr>
+std::function<std::pair<int, double>(int idx)>
+IterateFunctionFromCSCInner(const TColPtr* ptr_col_ptr, const int32_t* indices,
+                             const T* data_ptr, int64_t ncol_ptr, int64_t nelem, int col_idx) {
+  int64_t start = ptr_col_ptr[col_idx];
+  int64_t end = ptr_col_ptr[col_idx + 1];
+  return [ptr_col_ptr, indices, data_ptr, ncol_ptr, nelem, start, end] (int bias) {
+    int64_t i = static_cast<int64_t>(start + bias);
+    if (i >= end) {
+      return std::make_pair(-1, 0.0);
+    }
+    int idx = static_cast<int>(indices[i]);
+    double val = static_cast<double>(data_ptr[i]);
+    return std::make_pair(idx, val);
+  };
+}
+
 }
 
 std::function<std::vector<double>(int row_idx)>
@@ -1288,25 +1311,6 @@ RowPairFunctionFromDenseMatric(const void* data, int num_row, int num_col, int d
   return nullptr;
 }
 
-namespace {
-
-template <typename T, typename TIndPtr>
-std::function<std::vector<std::pair<int, double>>(int idx)>
-RowFunctionFromCSRInner(const TIndPtr* ptr_indptr, const int32_t* indices,
-                        const T* data_ptr, int64_t nindptr, int64_t nelem) {
-  return [ptr_indptr, indices, data_ptr, nindptr, nelem] (int idx) {
-    std::vector<std::pair<int, double>> ret;
-    int64_t start = ptr_indptr[idx];
-    int64_t end = ptr_indptr[idx + 1];
-    for (int64_t i = start; i < end; ++i) {
-      ret.emplace_back(indices[i], data_ptr[i]);
-    }
-    return ret;
-  };
-}
-
-}
-
 std::function<std::vector<std::pair<int, double>>(int idx)>
 RowFunctionFromCSR(const void* indptr, int indptr_type, const int32_t* indices, const void* data, int data_type, int64_t nindptr, int64_t nelem) {
   if (data_type == C_API_DTYPE_FLOAT32) {
@@ -1325,27 +1329,6 @@ RowFunctionFromCSR(const void* indptr, int indptr_type, const int32_t* indices, 
     }
   }
   throw std::runtime_error("unknown data type in RowFunctionFromCSR");
-}
-
-namespace {
-
-template <typename T, typename TColPtr>
-std::function<std::pair<int, double>(int idx)>
-IterateFunctionFromCSCInner(const TColPtr* ptr_col_ptr, const int32_t* indices,
-                             const T* data_ptr, int64_t ncol_ptr, int64_t nelem, int col_idx) {
-  int64_t start = ptr_col_ptr[col_idx];
-  int64_t end = ptr_col_ptr[col_idx + 1];
-  return [ptr_col_ptr, indices, data_ptr, ncol_ptr, nelem, start, end] (int bias) {
-    int64_t i = static_cast<int64_t>(start + bias);
-    if (i >= end) {
-      return std::make_pair(-1, 0.0);
-    }
-    int idx = static_cast<int>(indices[i]);
-    double val = static_cast<double>(data_ptr[i]);
-    return std::make_pair(idx, val);
-  };
-}
-
 }
 
 std::function<std::pair<int, double>(int idx)>

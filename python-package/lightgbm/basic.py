@@ -493,7 +493,7 @@ class _InnerPredictor(object):
             raise ValueError("Wrong length for predict results")
         return preds, mat.shape[0]
 
-    def __pred_for_sparse(self, sparse, num_iteration, predict_type, predict_fun, nrow, ncol):
+    def __pred_for_sparse(self, sparse, num_iteration, predict_type, predict_fun, nrow, format_dimension):
         """
         Predict for a sparse data
         """
@@ -513,7 +513,7 @@ class _InnerPredictor(object):
             ctypes.c_int(type_ptr_data),
             ctypes.c_int64(len(sparse.indptr)),
             ctypes.c_int64(len(sparse.data)),
-            ctypes.c_int64(ncol),
+            ctypes.c_int64(format_dimension),
             ctypes.c_int(predict_type),
             ctypes.c_int(num_iteration),
             c_str(self.pred_parameter),
@@ -527,6 +527,7 @@ class _InnerPredictor(object):
         """
         Predict for a csr data
         """
+        # CSR's format-specific column argument is the number of columns.
         return self.__pred_for_sparse(csr, num_iteration, predict_type,
                                       _LIB.LGBM_BoosterPredictForCSR,
                                       len(csr.indptr) - 1, csr.shape[1])
@@ -535,6 +536,7 @@ class _InnerPredictor(object):
         """
         Predict for a csc data
         """
+        # CSC's format-specific column argument is the number of rows.
         return self.__pred_for_sparse(csc, num_iteration, predict_type,
                                       _LIB.LGBM_BoosterPredictForCSC,
                                       csc.shape[0], csc.shape[0])
